@@ -78,3 +78,61 @@ test('replyTo 会被 URL 编码（防注入特殊字符）', async () => {
   // 斜杠与问号必须被编码，否则 path 会被改写
   assert.match(calls[0].path, /om_a%2Fb%3Fc/)
 })
+
+// ---- 门控：只有话题里的消息才走 reply + reply_in_thread（PR #5 审阅意见）----
+import { FeishuBridge } from '../lib/bridge.js'
+import { normalizeEvent } from '../lib/inbound.js'
+
+function fakeBridgeWithTurn(turn) {
+  const bridge = Object.create(FeishuBridge.prototype)
+  bridge.turns = new Map([[turn.key, turn]])
+  bridge.cards = new Map()
+  bridge.liveCards = new Set()
+  bridge.config = {
+    streamIntervalMs: 700,
+    maxReplyChars: 8000,
+    progressMode: 'off',
+    replyBodyMode: 'final',
+    showReasoning: false,
+  }
+  bridge.log = { debug() {}, info() {}, warn() {}, error() {} }
+  bridge.trace = () => {}
+  bridge.api = {}
+  return bridge
+}
+
+test('bridge.newCard：话题里的消息带上 replyTo（卡片落回原话题）', () => {
+  const bridge = fakeBridgeWithTurn({
+    key: 'oc_chat:omt_1', chatId: 'oc_chat', threadId: 'omt_1', messageId: 'om_in_topic', title: '标题',
+  })
+  const card = bridge.newCard('oc_chat:omt_1')
+  assert.equal(card.replyTo, 'om_in_topic')
+})
+
+test('bridge.newCard：普通群 / 单聊（无 threadId）replyTo 为空，保持 create 路径', () => {
+  const plainGroup = fakeBridgeWithTurn({
+    key: 'oc_plain', chatId: 'oc_plain', threadId: '', messageId: 'om_plain', title: '标题',
+  })
+  assert.equal(plainGroup.newCard('oc_plain').replyTo, '')
+
+  const p2p = fakeBridgeWithTurn({
+    key: 'oc_p2p', chatId: 'oc_p2p', threadId: '', messageId: 'om_p2p', title: '标题',
+  })
+  assert.equal(p2p.newCard('oc_p2p').replyTo, '')
+})
+
+test('normalizeEvent：unsupported 事件也带 threadId / messageId（提示能落回原话题）', () => {
+  const ev = normalizeEvent({
+    event: {
+      sender: { sender_type: 'user', sender_id: { open_id: 'ou_1' } },
+      message: {
+        message_id: 'om_img', chat_id: 'oc_chat', chat_type: 'group',
+        message_type: 'image', thread_id: 'omt_1', content: '{}',
+      },
+    },
+  }, { botOpenId: 'ou_bot', requireMentionInGroup: false })
+  assert.equal(ev.kind, 'ignore')
+  assert.equal(ev.reason, 'unsupported-image')
+  assert.equal(ev.messageId, 'om_img')
+  assert.equal(ev.threadId, 'omt_1')
+})
