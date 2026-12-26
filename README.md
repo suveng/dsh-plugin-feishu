@@ -300,7 +300,7 @@ dsh --profile web          # 启动后日志里应看到：feishu: 飞书长连�
 ## 开发
 
 ```bash
-npm install          # 只有桥接层需要 @larksuiteoapi/node-sdk；单测不需要外部依赖
+npm install          # 先装依赖：有 7 个测试文件会 import @larksuiteoapi/node-sdk（经 lib/bridge.js），不装会 ERR_MODULE_NOT_FOUND
 npm test             # node --test，纯函数单测（归一化 / 卡片 / 队列 / 会话映射 / 命令 / 流式卡片 / 执行过程 / 表情回执）
 ```
 

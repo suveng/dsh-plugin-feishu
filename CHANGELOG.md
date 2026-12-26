@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.3
+
+修「话题群里每问一句就另开一条话题」（issue #4，PR #5，作者 @muzi131313）。
+
+### 话题内回复落回原话题
+
+- 根因：插件发消息走飞书 `create` 接口，`create` 的 `thread_id` 参数会被**静默忽略** —— 返回 `code: 0`
+  但消息落在群主信息流、不在话题里；另外 `omt_` 话题 ID 不能当 `om_` 消息 ID 用。
+- 现在：来源消息本身在话题里（`thread_id || root_id` 非空）时，回复改走 `reply` + `reply_in_thread: true`，
+  落回原话题；普通群 / 单聊保持原来的 `create` 路径，行为不变。
+- 门控统一在 `lib/bridge.js` 的 `replyTarget(message)`：卡片（`newCard`）、文本回复、不支持消息类型的提示、
+  投递失败提示四条路径都走它；`lib/inbound.js` 的 `ignore` 事件补带 `messageId` / `threadId`，
+  不支持类型的提示也能落回原话题。
+
+测试 283 → 291（`test/reply-in-thread.test.mjs`：话题内带 `replyTo`、普通群 / 单聊 `replyTo` 为空、`ignore` 事件带 `threadId`）。
+
 ## 0.7.2
 
 按 `feishu-feature-report.md` 的 P0 修「卡片假活」：一张卡建好就再也不动，进程崩了也没人管。
